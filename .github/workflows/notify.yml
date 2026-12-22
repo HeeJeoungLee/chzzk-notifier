@@ -1,0 +1,41 @@
+name: CHZZK Discord Notifier
+on:
+  schedule:
+    - cron: '2-59/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'test: 연결 테스트 / run: 정상 알림 / check: 조회만'
+        type: choice
+        options:
+          - test
+          - run
+          - check
+        default: test
+permissions:
+  contents: write
+concurrency:
+  group: chzzk-notifier
+  cancel-in-progress: false
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read boards and send notifications
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          MODE: ${{ inputs.mode || 'run' }}
+        run: python3 notifier.py --mode "$MODE"
+      - name: Save notification state
+        if: ${{ always() && !cancelled() }}
+        run: |
+          git add state.json
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Save CHZZK notification state'
+            git pull --rebase origin "${GITHUB_REF_NAME}"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
